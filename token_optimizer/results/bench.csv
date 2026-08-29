@@ -1,0 +1,5 @@
+config,tokens_saved_pct,cost_saved_pct,cache_hit_rate,f1,f1_lo,f1_hi,f1_delta,f1_delta_lo,f1_delta_hi,significance
+baseline,0.0,0.0,0.0,0.0496,0.0368,0.0628,0.0,0.0,0.0,base
+trim,13.4898,0.0,0.0,0.0496,0.0368,0.0628,0.0,0.0,0.0,ns
+cache,85.2276,0.0,84.6667,0.0496,0.0368,0.0628,0.0,0.0,0.0,ns
+cache+trim,87.1743,0.0,84.6667,0.0496,0.0368,0.0628,0.0,0.0,0.0,ns

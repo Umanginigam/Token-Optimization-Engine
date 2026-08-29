@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+*.key
+
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+
+token_optimizer/frontend/node_modules/
+token_optimizer/frontend/dist/
+
+.DS_Store
+.idea/
+.vscode/

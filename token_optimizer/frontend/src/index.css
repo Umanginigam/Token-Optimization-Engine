@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background:
+      radial-gradient(1200px 600px at 78% -8%, rgba(67, 214, 163, 0.06), transparent 60%),
+      linear-gradient(180deg, #0B1514, #0E1B19);
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  /* range slider — Tailwind has no first-class styling for this */
+  .slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #43D6A3 0 var(--fill, 50%), #274741 var(--fill, 50%) 100%);
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #EAF0EE;
+    border: 3px solid #43D6A3;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+  .slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #EAF0EE;
+    border: 3px solid #43D6A3;
+    cursor: pointer;
+  }
+}
+
+::selection {
+  background: rgba(67, 214, 163, 0.25);
+}
