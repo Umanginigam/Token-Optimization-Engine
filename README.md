@@ -312,10 +312,3 @@ reverse proxy — see the deployment guide for the exact steps and a
 production-hardening checklist (the stdlib dev server needs a couple of
 changes before it's exposed publicly).
 
----
-
-## License
-
-No license file is currently committed — until one is added, all rights are
-reserved by default. Add a `LICENSE` file (MIT is a common choice for a
-project like this) before relying on this being open source.
