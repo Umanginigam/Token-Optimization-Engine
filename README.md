@@ -28,7 +28,7 @@ quality cost beside it**. The measurement layer is the product.
 
 ---
 
-## Results (real Groq calls, `qwen/qwen3.8-27b`)
+## Results (real Groq calls, `llama-3.1-8b-instant`)
 
 | Optimizer | Tokens saved | Quality | Verdict |
 |---|---|---|---|
@@ -113,7 +113,7 @@ python benchmarks/run_sweep.py              # keep_ratio curve + recommendation
 Add a real model to any of them:
 
 ```bash
-LLM_PROVIDER=groq LLM_API_KEY=<your-key> LLM_MODEL=qwen/qwen3.8-27b \
+LLM_PROVIDER=groq LLM_API_KEY=<your-key> LLM_MODEL=llama-3.1-8b-instant \
   python benchmarks/run_token_aware_rag.py
 ```
 
@@ -294,7 +294,7 @@ Stated plainly, because a benchmark you can't trust is worse than none:
   optimizer here where the default configuration has a measured, real cost,
   not a theoretical one. Use `DISTILL=llm` if you need this in production.
 - **Two models tested**, both via Groq (`openai/gpt-oss-20b`,
-  `qwen/qwen3.8-27b`) — results may differ on other models. One early test
+  `llama-3.1-8b-instant`) — results may differ on other models. One early test
   with `gpt-oss-20b` (a reasoning model) silently returned an empty
   compression because it spent its whole completion budget on hidden
   reasoning; `LLMDistiller`'s fallback caught it, but it's a real thing to
