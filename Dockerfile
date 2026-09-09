@@ -20,6 +20,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY token_optimizer/ ./
 COPY --from=frontend /app/frontend/dist ./frontend/dist
 
+RUN useradd --create-home --uid 10001 appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
 ENV HOST=0.0.0.0
 ENV PORT=8000
 EXPOSE 8000
