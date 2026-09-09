@@ -7,8 +7,7 @@
 
 A measurement harness, seven optimizers, and a web console that cut LLM token
 usage **and report the quality it costs you** — with real model calls, not
-just mock estimates. Python backend (zero hard dependencies to run the
-harness), React frontend.
+just mock estimates.Python backend with a lightweight dependency footprint, React frontend.
 
 > **Status: working research prototype.** The benchmarks are real and
 > reproducible; the bundled server is a local dev server, not a hardened
