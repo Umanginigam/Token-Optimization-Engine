@@ -34,7 +34,7 @@ export function CachePanel({ engine }) {
 
         <div className="flex items-center gap-3 mt-3.5">
           <RunButton onClick={() => {}}>Check cache ↻</RunButton>
-          <span className="text-[11px] text-faint">a hit answers instantly for ~0 tokens</span>
+          <span className="text-[11px] text-faint">cache hits avoid the measured prompt tokens shown below</span>
         </div>
 
         <div className="flex items-center gap-3.5 mt-4">

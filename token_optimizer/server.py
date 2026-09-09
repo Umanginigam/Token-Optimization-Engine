@@ -308,14 +308,16 @@ class Handler(SimpleHTTPRequestHandler):
         sim = scorer.score(new, [stored])[0] if stored else 0.0
         hit = sim >= threshold
 
-        full_tokens = count_tokens(new) + 40  # rough context+prompt overhead, matches CachingClient's MISS cost shape
+        request_tokens = count_tokens(new)
         return self._json({
             "similarity": round(float(sim), 4),
             "threshold": threshold,
             "hit": hit,
-            "tokens_before": full_tokens,
-            "tokens_after": 0 if hit else full_tokens,
+            "tokens_before": request_tokens,
+            "tokens_after": 0 if hit else request_tokens,
+            "tokens_saved": request_tokens if hit else 0,
             "relevance_used": used,
+            "token_measurement": "local_prompt_tokens",
         })
 
     # Fixed display order — matches the order each optimizer was built in,

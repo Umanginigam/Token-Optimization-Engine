@@ -8,6 +8,10 @@ traffic stream, then reports for each:
   - F1 with a bootstrap confidence band
   - F1 delta vs baseline with a PAIRED band + a significance verdict
 
+F1 is computed internally on the normalized [0, 1] scale and reported here
+as percentage points [0, 100]. F1 deltas and confidence intervals use the
+same reported percentage-point scale.
+
 The significance verdict is the point: it stops a noisy delta from masquerading
 as a recommendation. "trim: -1.3 F1 (ns)" reads very differently from
 "-1.3 F1 (real)".
@@ -61,6 +65,14 @@ def run_benchmark(
         else:
             d_pt, d_lo, d_hi = bootstrap_paired_delta_ci(base_f1, f1s, B=B)
             sig = significance(d_lo, d_hi)
+
+        
+        f1_pt *= 100.0
+        f1_lo *= 100.0
+        f1_hi *= 100.0
+        d_pt *= 100.0
+        d_lo *= 100.0
+        d_hi *= 100.0
         tok_saved = 100.0 * (1 - summary["avg_total_tokens"] / base_avg_tok)
         cost_saved = (100.0 * (1 - summary["total_cost"] / base_cost)) if base_cost > 0 else 0.0
         return {
