@@ -28,4 +28,4 @@ class Optimizer(ABC):
     @abstractmethod
     def optimize(self, *args, **kwargs) -> OptimizationResult:
         """Optimize input while preserving useful information."""
-        pass
+        raise NotImplementedError
