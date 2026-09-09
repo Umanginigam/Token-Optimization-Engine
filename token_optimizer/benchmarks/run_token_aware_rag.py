@@ -32,8 +32,8 @@ Usage:
 
 import os
 import random
-
 import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -41,9 +41,9 @@ from harness.client import build_client_from_env
 from harness.dataset import load_from_env
 from harness.pipeline import Pipeline, identity_transform
 from harness.report import write_leaderboard_entry
-from harness.runner import evaluate, print_summary, compare
-from optimizers.context.trim import build_relevance_from_env
+from harness.runner import compare, evaluate, print_summary
 from optimizers.context.token_aware_rag import make_rag_packer
+from optimizers.context.trim import build_relevance_from_env
 
 
 def inject_distractors(dataset, n: int, rng: random.Random):
@@ -119,6 +119,8 @@ def main():
         f1_before=round(base_summary["f1"], 2), f1_after=round(packed_summary["f1"], 2),
         n=len(dataset), model=getattr(client, "model", client.name), real_model=(client.name != "mock"),
         config=f"{relevance.name}, budget={max_tokens} tok",
+        relevance=relevance.name,
+        token_budget=max_tokens,
     )
 
     if client.name == "mock":

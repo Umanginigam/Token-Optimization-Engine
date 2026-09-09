@@ -19,18 +19,18 @@ so a too-loose threshold shows up as falling F1 even as the hit rate climbs.
 """
 
 import os
-
 import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from harness.client import build_client_from_env
 from harness.dataset import load_from_env
-from harness.report import write_leaderboard_entry
-from optimizers.context.trim import build_relevance_from_env
-from optimizers.call.cache import CachingClient, make_traffic
 from harness.pipeline import Pipeline, identity_transform
+from harness.report import write_leaderboard_entry
 from harness.runner import evaluate, print_summary
+from optimizers.call.cache import CachingClient, make_traffic
+from optimizers.context.trim import build_relevance_from_env
 
 DEFAULT_THRESHOLDS = [0.99, 0.95, 0.90, 0.85, 0.80]
 
@@ -86,6 +86,9 @@ def main():
         f1_before=round(base["f1"], 2), f1_after=round(headline["summary"]["f1"], 2),
         n=len(traffic), model=getattr(client, "model", client.name), real_model=(client.name != "mock"),
         config=f"threshold={headline['threshold']}, hit_rate={headline['hit_rate']:.1f}%",
+        relevance=relevance.name,
+        threshold=headline["threshold"],
+        measurement_type="synthetic_traffic_test",
     )
 
     if client.name == "mock":

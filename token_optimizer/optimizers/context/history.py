@@ -1,4 +1,4 @@
-"""Conversation history compressor — the production-grade optimizer.
+"""Conversation history compression strategies with measurable trade-offs.
 
 In conversational AI, the cost problem is not the user's message (30 tokens) —
 it's the history you resend every turn (30,000 tokens by turn 20). This module
@@ -21,11 +21,64 @@ so they plug into the same evaluation pipeline.
 """
 
 import math
-from typing import Callable, List, Optional, Tuple
+from typing import List, Tuple
 
-from harness.conversation import Turn, build_prompt
+from harness.conversation import Turn
 from harness.tokens import count_tokens
-from .trim import LexicalRelevance, _tokenize
+
+from .trim import LexicalRelevance
+
+
+def _atomic_units(turns: List[Turn]) -> List[List[Turn]]:
+    """Group user/assistant exchanges so compression never splits a pair.
+
+    A normal user message followed by its assistant reply forms one atomic
+    unit. Incomplete or standalone turns remain independent units.
+    """
+    units = []
+    i = 0
+
+    while i < len(turns):
+        current = turns[i]
+
+        if (
+            current.role == "user"
+            and i + 1 < len(turns)
+            and turns[i + 1].role == "assistant"
+        ):
+            units.append([current, turns[i + 1]])
+            i += 2
+        else:
+            units.append([current])
+            i += 1
+
+    return units
+
+
+def _atomic_units(turns: List[Turn]) -> List[List[Turn]]:
+    """Group user/assistant exchanges so compression never splits a pair.
+
+    A user message immediately followed by its assistant reply forms one
+    atomic unit. Incomplete or standalone turns remain independent units.
+    """
+    units = []
+    i = 0
+
+    while i < len(turns):
+        current = turns[i]
+
+        if (
+            current.role == "user"
+            and i + 1 < len(turns)
+            and turns[i + 1].role == "assistant"
+        ):
+            units.append([current, turns[i + 1]])
+            i += 2
+        else:
+            units.append([current])
+            i += 1
+
+    return units
 
 
 class SlidingWindow:
@@ -131,29 +184,42 @@ class TurnRelevance:
         if len(turns) <= self.min_turns:
             return system, list(turns)
 
-        texts = [t.content for t in turns]
-        scores = self._scorer.score(current_question, texts)
+        units = _atomic_units(turns)
+        unit_texts = [" ".join(t.content for t in unit) for unit in units]
+        unit_scores = self._scorer.score(current_question, unit_texts)
 
-        k = max(self.min_turns, math.ceil(len(turns) * self.keep_ratio))
-        k = min(k, len(turns))
+        k = max(1, math.ceil(len(units) * self.keep_ratio))
+        k = min(k, len(units))
 
-        top = sorted(range(len(turns)), key=lambda i: scores[i], reverse=True)[:k]
+        top = sorted(
+            range(len(units)),
+            key=lambda i: unit_scores[i],
+            reverse=True,
+        )[:k]
+
         keep = set(top)
 
-        # Preserve original order (conversation flow matters).
-        compressed = [turns[i] for i in range(len(turns)) if i in keep]
+        # Preserve original order and keep user/assistant exchanges atomic.
+        compressed = [
+            turn
+            for i, unit in enumerate(units)
+            if i in keep
+            for turn in unit
+        ]
+
         return system, compressed
 
 
+
 class Adaptive:
-    """Fit the best history into a token budget — the production strategy.
+    """Fit the most useful history into a token budget.
 
     Given a hard limit (e.g. 4096 tokens for context), this strategy:
       1. Always keeps the system prompt (non-negotiable).
-      2. Always keeps the last `min_recent` turns verbatim (recency).
-      3. Fills the remaining budget with older turns, scored by a blend of
+      2. Keeps the most recent atomic exchanges (recency).
+      3. Fills the remaining budget with older atomic exchanges, scored by a blend of
          relevance to the current question and recency.
-      4. If the budget is exceeded, drops the lowest-scoring old turns first.
+      4. If the budget is exceeded, drops the lowest-scoring old exchanges first.
 
     This is how you'd actually deploy it: the LLM API has a context window,
     your system prompt and the latest turns are fixed costs, and you want to
@@ -183,54 +249,78 @@ class Adaptive:
         if budget <= 0:
             return system, []
 
-        # Always keep the last min_recent turns.
-        n = len(turns)
-        split = max(0, n - self.min_recent)
-        recent = list(turns[split:])
-        recent_cost = sum(t.tokens() for t in recent)
+        units = _atomic_units(turns)
+
+        # Always keep the most recent atomic exchanges.
+        recent_indices = set()
+        recent_cost = 0
+        recent_turn_count = 0
+        for i in range(len(units) - 1, -1, -1):
+            unit = units[i]
+            unit_cost = sum(t.tokens() for t in unit)
+            if recent_turn_count >= self.min_recent:
+                break
+
+            if recent_cost + unit_cost > budget:
+                break
+
+            recent_indices.add(i)
+            recent_cost += unit_cost
+            recent_turn_count += len(unit)
+
+        recent_indices = set(recent_indices)
 
         remaining_budget = budget - recent_cost
-        if remaining_budget <= 0 or split == 0:
-            # Even recent turns exceed the budget — truncate from the oldest.
-            kept = []
-            used = 0
-            for t in reversed(recent):
-                c = t.tokens()
-                if used + c <= budget:
-                    kept.insert(0, t)
-                    used += c
-                else:
-                    break
-            return system, kept
+        old_units = [
+            (i, unit)
+            for i, unit in enumerate(units)
+            if i not in recent_indices
+        ]
 
-        # Score older turns: blend of relevance and recency.
-        old = list(turns[:split])
-        texts = [t.content for t in old]
+        if remaining_budget <= 0 or not old_units:
+            return system, [
+                turn
+                for i, unit in enumerate(units)
+                if i in recent_indices
+                for turn in unit
+            ]
+
+        texts = [" ".join(t.content for t in unit) for _, unit in old_units]
         rel_scores = self._scorer.score(current_question, texts)
 
         scored = []
-        for i, t in enumerate(old):
-            recency = (i + 1) / split  # 0→1, higher = more recent
-            relevance = rel_scores[i]
-            blend = (1 - self.recency_weight) * relevance + self.recency_weight * recency
-            scored.append((blend, t))
+        total_old = len(old_units)
 
-        # Greedily fill the budget with the highest-scoring old turns,
-        # then reassemble in original conversation order.
+        for (unit_index, unit), relevance in zip(old_units, rel_scores):
+            recency = (unit_index + 1) / total_old
+            blend = (
+                (1 - self.recency_weight) * relevance
+                + self.recency_weight * recency
+            )
+            scored.append((blend, unit_index, unit))
+
         scored.sort(key=lambda x: x[0], reverse=True)
-        kept_old = []
+
+        kept_old = set()
         used = 0
-        for score, t in scored:
-            c = t.tokens()
-            if used + c <= remaining_budget:
-                kept_old.append(t)
-                used += c
 
-        # Restore original order.
-        old_set = set(id(t) for t in kept_old)
-        ordered_old = [t for t in old if id(t) in old_set]
+        for _, unit_index, unit in scored:
+            unit_cost = sum(t.tokens() for t in unit)
+            if used + unit_cost <= remaining_budget:
+                kept_old.add(unit_index)
+                used += unit_cost
 
-        return system, ordered_old + recent
+        selected_indices = kept_old | recent_indices
+
+        compressed = [
+            turn
+            for i, unit in enumerate(units)
+            if i in selected_indices
+            for turn in unit
+        ]
+
+        return system, compressed
+
 
 
 # ---------------------------------------------------------------------------

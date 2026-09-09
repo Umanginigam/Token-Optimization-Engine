@@ -33,7 +33,7 @@ import importlib.util
 import json
 import os
 import sys
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -41,8 +41,8 @@ WEB_DIR = os.path.join(ROOT, "frontend", "dist")
 RESULTS_DIR = os.path.join(ROOT, "results")
 sys.path.insert(0, ROOT)
 
+from harness.tokens import count_tokens  # noqa: E402
 from optimizers.context.trim import LexicalRelevance, annotate  # noqa: E402
-from harness.tokens import count_tokens              # noqa: E402
 
 # Relevance scorers are cached: lexical is cheap; embedding loads a model lazily
 # on first use and is reused after that.

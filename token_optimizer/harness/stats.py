@@ -18,6 +18,8 @@ caught the 0.40 "miracle."
 import random
 from typing import List, Tuple
 
+from scipy.stats import norm
+
 
 def bootstrap_mean_ci(values: List[float], B: int = 1000, alpha: float = 0.05,
                       seed: int = 0) -> Tuple[float, float, float]:
@@ -72,3 +74,42 @@ def significance(delta_low: float, delta_high: float) -> str:
     if delta_high < 0:
         return "- real"
     return "ns"  # not significant — interval spans 0
+def minimum_detectable_effect(
+    paired_differences: List[float],
+    alpha: float = 0.05,
+    power: float = 0.80,
+) -> float:
+    """Estimate the minimum detectable absolute effect.
+
+    The input contains per-request paired differences:
+        candidate_metric - baseline_metric
+
+    Returns the approximate minimum effect size detectable with the
+    requested significance level and statistical power.
+    """
+    if len(paired_differences) < 2:
+        return 0.0
+
+    if not 0 < alpha < 1:
+        raise ValueError("alpha must be between 0 and 1")
+
+    if not 0 < power < 1:
+        raise ValueError("power must be between 0 and 1")
+
+    n = len(paired_differences)
+
+    mean = sum(paired_differences) / n
+
+    variance = sum(
+        (x - mean) ** 2
+        for x in paired_differences
+    ) / (n - 1)
+
+    std = variance ** 0.5
+    if std < 1e-12:
+        return 0.0
+
+    z_alpha = norm.ppf(1 - alpha / 2)
+    z_power = norm.ppf(power)
+
+    return (z_alpha + z_power) * std / (n ** 0.5)

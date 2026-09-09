@@ -23,8 +23,8 @@ Usage:
 """
 
 import os
-
 import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -32,7 +32,7 @@ from harness.client import build_client_from_env
 from harness.dataset import load_from_env
 from harness.pipeline import Pipeline
 from harness.report import write_leaderboard_entry
-from harness.runner import evaluate, print_summary, compare
+from harness.runner import compare, evaluate, print_summary
 from harness.tokens import count_tokens
 from optimizers.prompt.distill import (
     ORIGINAL_INSTRUCTIONS,
@@ -92,6 +92,8 @@ def main():
         f1_before=round(base_summary["f1"], 2), f1_after=round(distilled_summary["f1"], 2),
         n=len(dataset), model=getattr(client, "model", client.name), real_model=(client.name != "mock"),
         config=f"{distiller.name}, target={target_tokens} tok",
+        distiller=distiller.name,
+        target_tokens=target_tokens,
     )
 
     if client.name == "mock":

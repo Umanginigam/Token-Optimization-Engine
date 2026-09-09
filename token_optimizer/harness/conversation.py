@@ -15,7 +15,6 @@ This module provides:
 """
 
 import random
-import re
 from typing import List, Optional
 
 from .tokens import count_tokens

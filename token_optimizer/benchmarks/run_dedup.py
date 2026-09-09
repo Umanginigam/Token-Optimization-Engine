@@ -27,8 +27,8 @@ Usage:
 import os
 import random
 import re
-
 import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -36,9 +36,9 @@ from harness.client import build_client_from_env
 from harness.dataset import load_from_env
 from harness.pipeline import Pipeline, identity_transform
 from harness.report import write_leaderboard_entry
-from harness.runner import evaluate, print_summary, compare
-from optimizers.context.trim import build_relevance_from_env, split_sentences
+from harness.runner import compare, evaluate, print_summary
 from optimizers.context.dedup import make_deduper
+from optimizers.context.trim import build_relevance_from_env, split_sentences
 
 # Light surface rewrite of a sentence — same fact, different words. This is
 # what makes it a REAL test of similarity scoring rather than exact-string
@@ -135,6 +135,9 @@ def main():
         f1_before=round(base_summary["f1"], 2), f1_after=round(dedup_summary["f1"], 2),
         n=len(dataset), model=getattr(client, "model", client.name), real_model=(client.name != "mock"),
         config=f"{relevance.name}, threshold={threshold}",
+        relevance=relevance.name,
+        threshold=threshold,
+        measurement_type="synthetic_mechanism_test",
     )
 
     if client.name == "mock":

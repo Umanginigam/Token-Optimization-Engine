@@ -10,6 +10,8 @@ print_table            : the console summary.
 import csv
 import json
 import os
+import subprocess
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 COLUMNS = [
@@ -58,10 +60,39 @@ def write_leaderboard_entry(path: str, **fields) -> None:
 
     A small, flat, consistent schema every benchmark script can write to —
     this is what the web console's leaderboard reads (see server.py's
-    /api/results). Each run overwrites the previous one, so the leaderboard
-    always shows the most recent real measurement, not a stale first run.
+    /api/results). Each run overwrites the previous one.
+
+    ``measurement_type`` makes synthetic/mechanism benchmarks explicit so
+    their results are not mistaken for production-quality measurements.
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+
+    # Default to a real measurement for existing benchmark callers.
+    # Synthetic/mechanism benchmarks can explicitly pass their provenance.
+    fields.setdefault(
+    "measurement_type",
+    "real_measurement" if fields.get("real_model", True) else "mock_measurement",
+)
+
+    # Automatic run provenance. These fields make a saved result traceable
+    # without requiring every benchmark to duplicate the same bookkeeping.
+    fields.setdefault("dataset", os.environ.get("DATASET", "sample").lower())
+    fields.setdefault("provider", os.environ.get("LLM_PROVIDER", "mock").lower())
+    fields.setdefault("timestamp_utc", datetime.now(timezone.utc).isoformat())
+
+    # Record the exact source revision when running inside a git checkout.
+    try:
+        fields.setdefault(
+            "git_sha",
+            subprocess.check_output(
+                ["git", "rev-parse", "HEAD"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip(),
+        )
+    except Exception:
+        fields.setdefault("git_sha", None)
+
     with open(path, "w") as f:
         json.dump(fields, f, indent=2)
 

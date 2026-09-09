@@ -7,9 +7,8 @@ discipline as test_trim.py.
 """
 
 import pytest
-
-from optimizers.context.trim import LexicalRelevance, split_sentences
 from optimizers.context.dedup import annotate, make_deduper
+from optimizers.context.trim import LexicalRelevance, split_sentences
 
 CONTEXT = (
     "The Eiffel Tower is located in Paris, France. "

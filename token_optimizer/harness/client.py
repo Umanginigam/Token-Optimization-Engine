@@ -17,7 +17,7 @@ Free paths: `mock` (offline), `ollama` (local models), `groq` (free API tier).
 import os
 import random
 import time
-from typing import Optional, Dict
+from typing import Dict, Optional
 
 import requests
 
@@ -40,6 +40,7 @@ class GenerationResult:
 
 class LLMClient:
     name = "base"
+    provider = "unknown"
 
     def generate(self, prompt: str, meta: Optional[Dict] = None) -> GenerationResult:
         raise NotImplementedError
@@ -55,6 +56,7 @@ class MockClient(LLMClient):
     """
 
     name = "mock"
+    provider = "mock"
 
     def generate(self, prompt: str, meta: Optional[Dict] = None) -> GenerationResult:
         meta = meta or {}
@@ -90,6 +92,7 @@ class OllamaClient(LLMClient):
     """
 
     name = "ollama"
+    provider = "ollama"
 
     def __init__(self, model: str = "llama3.2", host: str = "http://localhost:11434"):
         self.model = model
@@ -124,7 +127,7 @@ class OpenAICompatibleClient(LLMClient):
 
     name = "openai_compatible"
 
-    def __init__(self, base_url: str, api_key: str, model: str,
+    def __init__(self, base_url: str, api_key: str, model: str, provider: str = "openai_compatible",
                  max_retries: int = 6, request_delay: float = 0.0):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
@@ -214,7 +217,7 @@ def build_client_from_env() -> LLMClient:
         model = os.environ.get("LLM_MODEL", default_model)
         request_delay = float(os.environ.get("REQUEST_DELAY", "0.0"))
         max_retries = int(os.environ.get("MAX_RETRIES", "6"))
-        return OpenAICompatibleClient(base, key, model,
+        return OpenAICompatibleClient(base, key, model,provider=provider,
                                       max_retries=max_retries,
                                       request_delay=request_delay)
 

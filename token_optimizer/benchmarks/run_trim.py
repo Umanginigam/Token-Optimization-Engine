@@ -19,8 +19,8 @@ Usage:
 """
 
 import os
-
 import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -28,7 +28,7 @@ from harness.client import build_client_from_env
 from harness.dataset import load_from_env
 from harness.pipeline import Pipeline, identity_transform
 from harness.report import write_leaderboard_entry
-from harness.runner import evaluate, print_summary, compare
+from harness.runner import compare, evaluate, print_summary
 from optimizers.context.trim import build_relevance_from_env, make_trimmer
 
 
@@ -79,6 +79,8 @@ def main():
         f1_before=round(base_summary["f1"], 2), f1_after=round(trim_summary["f1"], 2),
         n=len(dataset), model=getattr(client, "model", client.name), real_model=(client.name != "mock"),
         config=f"{relevance.name}, keep_ratio={keep_ratio}",
+        relevance=relevance.name,
+        keep_ratio=keep_ratio,
     )
 
     if client.name == "mock":

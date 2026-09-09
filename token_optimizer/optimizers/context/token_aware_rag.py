@@ -25,6 +25,7 @@ something useful on a single-paragraph context).
 from typing import Callable, List
 
 from harness.tokens import count_tokens
+
 from optimizers.context.trim import split_sentences
 
 # Fallback grouping size when the context has no paragraph boundaries to

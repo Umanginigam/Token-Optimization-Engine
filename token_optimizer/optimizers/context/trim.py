@@ -25,6 +25,9 @@ from collections import Counter
 from typing import Callable, List
 
 from harness.scoring import normalize_answer
+from harness.tokens import count_tokens
+
+from optimizers.context.token_budget import select_by_token_budget
 
 # Fallback chunk size (words) when text has no sentence or line boundaries.
 CHUNK_WORDS = 25
@@ -199,10 +202,59 @@ def make_trimmer(
 
     def trim(question: str, context: str) -> str:
         sentences = split_sentences(context)
+
         if len(sentences) <= min_sentences:
             return context
-        ann = annotate(question, context, keep_ratio, relevance, min_sentences)
-        # reassembled in original reading order
-        return " ".join(a["text"] for a in ann if a["keep"])
+
+        ann = annotate(
+            question,
+            context,
+            keep_ratio,
+            relevance,
+            min_sentences,
+        )
+
+        return " ".join(
+            a["text"] for a in ann if a["keep"]
+        )
 
     return trim
+def make_token_budget_trimmer(
+    relevance,
+    keep_ratio: float = 0.5,
+    min_sentences: int = 1,
+) -> Callable[[str, str], str]:
+    """Return a token-budget-aware context_transform.
+
+    keep_ratio represents the fraction of the original context token budget
+    that the optimizer attempts to retain.
+    """
+    if not (0.0 < keep_ratio <= 1.0):
+        raise ValueError("keep_ratio must be in (0, 1]")
+
+    def trim(question: str, context: str) -> str:
+        sentences = split_sentences(context)
+
+        if len(sentences) <= min_sentences:
+            return context
+
+        scores = relevance.score(question, sentences)
+
+        original_tokens = count_tokens(context)
+        token_budget = max(1, math.floor(original_tokens * keep_ratio))
+
+        selected, _ = select_by_token_budget(
+            sentences,
+            scores,
+            token_budget,
+        )
+
+        # Safety: never return an empty context.
+        if not selected:
+            best = max(range(len(sentences)), key=lambda i: scores[i])
+            selected = [sentences[best]]
+
+        return " ".join(selected)
+
+    return trim
+    

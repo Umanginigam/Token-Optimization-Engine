@@ -25,18 +25,17 @@ Env:
 """
 
 import os
-
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harness.client import build_client_from_env
-from harness.conversation import generate_conversations
 from harness.conv_eval import (
     evaluate_compression,
     print_comparison,
     print_growth_curve,
 )
-
+from harness.conversation import generate_conversations
 
 STRATEGY_CONFIGS = {
     "sliding_window":  lambda: dict(window=int(os.environ.get("WINDOW", "6"))),

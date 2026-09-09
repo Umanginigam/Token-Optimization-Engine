@@ -38,6 +38,7 @@ import os
 from typing import Set
 
 from harness.tokens import count_tokens
+
 from optimizers.context.trim import split_sentences
 
 # A realistic-scale example system prompt: the kind of policy block a support

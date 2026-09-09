@@ -17,11 +17,11 @@ in practice: "did the answer change?"
 
 from typing import Dict, List, Tuple
 
-from .client import LLMClient
 from optimizers.context.history import build_compressor
-from .conversation import Conversation, Turn, build_prompt, token_profile
+
+from .client import LLMClient
+from .conversation import Conversation, build_prompt, token_profile
 from .scoring import f1_score
-from .tokens import count_tokens
 
 
 def evaluate_compression(

@@ -20,7 +20,7 @@ NOTE: the example prices in the entry script are ILLUSTRATIVE — set your own.
 
 from typing import Callable, Dict, Optional
 
-from harness.client import LLMClient, GenerationResult
+from harness.client import GenerationResult, LLMClient
 
 
 class PricedClient(LLMClient):

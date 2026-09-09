@@ -31,17 +31,29 @@ Env:
 import csv
 import json
 import os
-
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from harness.bench import print_benchmark, run_benchmark
 from harness.client import build_client_from_env
 from harness.dataset import load_from_env
-from optimizers.context.trim import build_relevance_from_env
 from optimizers.call.cache import make_traffic
-from harness.bench import run_benchmark, print_benchmark
+from optimizers.context.trim import build_relevance_from_env
 
 
+def quality_read(best: dict, provider: str) -> str:
+    """Return a quality interpretation appropriate for the model provider."""
+    if provider == "mock":
+        return "Quality: unavailable on mock client (F1 is not a valid quality signal here)."
+
+    if best["significance"] == "ns":
+        return f"Its F1 change ({best['f1_delta']:+.1f}) is NOT significant — quality held."
+
+    if best["significance"] == "- real":
+        return f"But it costs a REAL {best['f1_delta']:+.1f} F1 — decide if that's worth it."
+
+    return f"And its F1 change ({best['f1_delta']:+.1f}) is a real improvement."
 def main():
     dataset, ds_label = load_from_env()
     relevance = build_relevance_from_env()
@@ -106,19 +118,14 @@ def main():
     print(" READ")
     print("=" * 78)
     print(f"  Most savings: '{best['config']}' at {best['tokens_saved_pct']:.0f}% fewer tokens.")
-    if best["significance"] == "ns":
-        print(f"  Its F1 change ({best['f1_delta']:+.1f}) is NOT significant — quality held.")
-    elif best["significance"] == "- real":
-        print(f"  But it costs a REAL {best['f1_delta']:+.1f} F1 — decide if that's worth it.")
-    else:
-        print(f"  And its F1 change ({best['f1_delta']:+.1f}) is a real improvement.")
+    print(f"  {quality_read(best, sample.name)}")
 
     if sample.name == "mock":
         print(
-            "\nNote: 'mock' is offline — savings and CIs are computed correctly,\n"
-            "but the F1 axis only means something with a real model."
+            "\nNote: 'mock' is offline — token savings and pipeline mechanics "
+            "are measured,\n"
+            "but quality claims require a real model."
         )
-
 
 if __name__ == "__main__":
     main()

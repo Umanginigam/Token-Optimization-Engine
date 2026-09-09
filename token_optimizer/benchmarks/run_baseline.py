@@ -16,12 +16,12 @@ Usage:
 """
 
 import os
-
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harness.client import build_client_from_env
-from harness.dataset import load_sample, load_squad, load_hotpotqa
+from harness.dataset import load_hotpotqa, load_sample, load_squad
 from harness.pipeline import Pipeline, identity_transform
 from harness.runner import evaluate, print_summary
 

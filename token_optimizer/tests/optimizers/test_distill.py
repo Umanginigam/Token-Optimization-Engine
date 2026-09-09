@@ -6,10 +6,8 @@ correctly (and refuses to run on MockClient, which can't rephrase text), and
 build_prompt_template produces something Pipeline can safely .format().
 """
 
-import os
 
 import pytest
-
 from harness.tokens import count_tokens
 from optimizers.prompt.distill import (
     ORIGINAL_INSTRUCTIONS,

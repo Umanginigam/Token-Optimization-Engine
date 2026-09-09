@@ -7,14 +7,13 @@ answers the question over on-topic-sounding distractors.
 """
 
 import pytest
-
 from harness.tokens import count_tokens
-from optimizers.context.trim import LexicalRelevance
 from optimizers.context.token_aware_rag import (
-    split_chunks,
     annotate,
     make_rag_packer,
+    split_chunks,
 )
+from optimizers.context.trim import LexicalRelevance
 
 QUESTION = "What year did the Eiffel Tower officially open?"
 CONTEXT = "\n".join([

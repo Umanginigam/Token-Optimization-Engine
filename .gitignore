@@ -30,3 +30,16 @@ npm-debug.log*
 .idea/
 .vscode/
 *.swp
+# Generated benchmark outputs
+token_optimizer/results/
+!token_optimizer/results/.gitkeep
+
+# Checkpoints
+*.jsonl
+*.jsonl.old
+
+# Python
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc

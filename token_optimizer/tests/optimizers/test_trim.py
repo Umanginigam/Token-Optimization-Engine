@@ -6,12 +6,11 @@ answer the question, and that `annotate()` (used by the web server) and
 """
 
 import pytest
-
 from optimizers.context.trim import (
-    split_sentences,
     LexicalRelevance,
-    make_trimmer,
     annotate,
+    make_trimmer,
+    split_sentences,
 )
 
 QUESTION = "What year did the Eiffel Tower officially open?"
@@ -62,7 +61,6 @@ class TestAnnotate:
         assert [a["text"] for a in ann] == split_sentences(CONTEXT)
 
     def test_keeps_the_expected_count(self, relevance):
-        sentences = split_sentences(CONTEXT)  # 5 sentences
         ann = annotate(QUESTION, CONTEXT, 0.6, relevance)
         # ceil(5 * 0.6) = 3
         assert sum(1 for a in ann if a["keep"]) == 3
@@ -187,3 +185,64 @@ class TestMessyPastedInput:
         """The fallback must not change behaviour for well-formed text."""
         text = "One thing. Two things. Three things."
         assert split_sentences(text) == ["One thing.", "Two things.", "Three things."]
+
+class FixedRelevance:
+    name = "fixed"
+
+    def score(self, question, sentences):
+        return [0.1, 0.9, 0.8, 0.2][:len(sentences)]
+
+
+class TestTokenBudgetTrimmer:
+    def test_respects_token_budget(self):
+        from harness.tokens import count_tokens
+        from optimizers.context.trim import make_token_budget_trimmer
+
+        context = (
+            "First sentence. "
+            "Second important sentence. "
+            "Third useful sentence. "
+            "Fourth sentence."
+        )
+
+        trimmer = make_token_budget_trimmer(
+            FixedRelevance(),
+            keep_ratio=0.5,
+        )
+
+        result = trimmer("question", context)
+
+        original_tokens = count_tokens(context)
+        budget = int(original_tokens * 0.5)
+
+        assert count_tokens(result) <= budget or result == ""
+
+    def test_preserves_original_order(self):
+        from optimizers.context.trim import make_token_budget_trimmer
+
+        context = (
+            "First sentence. "
+            "Second important sentence. "
+            "Third useful sentence. "
+            "Fourth sentence."
+        )
+
+        trimmer = make_token_budget_trimmer(
+            FixedRelevance(),
+            keep_ratio=0.5,
+        )
+
+        result = trimmer("question", context)
+
+        positions = [
+            context.index(sentence)
+            for sentence in [
+                "First sentence.",
+                "Second important sentence.",
+                "Third useful sentence.",
+                "Fourth sentence.",
+            ]
+            if sentence in result
+        ]
+
+        assert positions == sorted(positions)

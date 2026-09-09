@@ -19,8 +19,8 @@ its own clean cache and model state.
 
 from typing import Callable, Tuple
 
-from optimizers.call.cache import CachingClient
 from harness.pipeline import Pipeline, identity_transform
+from optimizers.call.cache import CachingClient
 from optimizers.call.routing import PricedClient
 from optimizers.context.trim import make_trimmer
 

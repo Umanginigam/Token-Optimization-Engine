@@ -15,8 +15,9 @@ as a recommendation. "trim: -1.3 F1 (ns)" reads very differently from
 
 from typing import Callable, Dict, List
 
-from .runner import evaluate
 from composition.stack import build_stack
+
+from .runner import evaluate
 from .stats import bootstrap_mean_ci, bootstrap_paired_delta_ci, significance
 
 
@@ -86,7 +87,6 @@ def run_benchmark(
 
 
 def print_benchmark(results: List[Dict], priced: bool) -> None:
-    cost_col = " cost-" if priced else ""
     print("\n" + "=" * 78)
     print(" PHASE 5 BENCHMARK  —  savings vs quality, with confidence")
     print("=" * 78)

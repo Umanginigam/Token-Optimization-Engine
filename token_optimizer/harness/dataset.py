@@ -9,7 +9,7 @@ contexts, i.e. lots of tokens to cut, which is exactly what you want to show off
 Each example is a dict: {question: str, context: str, answers: [str, ...]}.
 """
 
-from typing import List, Dict
+from typing import Dict, List
 
 SAMPLE: List[Dict] = [
     {

@@ -31,15 +31,15 @@ Env vars:
 """
 
 import os
-
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harness.client import build_client_from_env
 from harness.dataset import load_from_env
+from harness.report import ascii_curve, print_table, save_plot, write_csv, write_json
+from harness.sweep import recommend, run_sweep
 from optimizers.context.trim import build_relevance_from_env
-from harness.sweep import run_sweep, recommend
-from harness.report import print_table, ascii_curve, write_csv, write_json, save_plot
 
 DEFAULT_RATIOS = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]
 
@@ -56,6 +56,7 @@ def main():
     dataset, ds_label = load_from_env()
     relevance  = build_relevance_from_env()
     ratios     = parse_ratios()
+    trim_mode  = os.environ.get("TRIM_MODE", "sentence").lower()
     max_f1_drop = float(os.environ.get("MAX_F1_DROP", "2.0"))
     outdir     = os.environ.get("OUTDIR", "results")
     delay      = float(os.environ.get("REQUEST_DELAY", "0.0"))
@@ -72,8 +73,41 @@ def main():
     print(f"outdir      : {outdir}/  (checkpoint saves after every ratio)")
     print()
 
-    base, points = run_sweep(client, dataset, relevance, ratios, outdir=outdir)
+    base, points = run_sweep(
+        client,
+        dataset,
+        relevance,
+        ratios,
+        outdir=outdir,
+        trim_mode=trim_mode,
+        dataset_label=ds_label,
+    )
+
     rec = recommend(points, max_f1_drop=max_f1_drop)
+
+    # Report whether the experiment is sensitive enough to detect the
+    # configured quality budget.
+    candidate_points = [
+        p for p in points
+        if p.get("f1_mde") is not None
+    ]
+
+    if candidate_points:
+        max_mde = max(p["f1_mde"] for p in candidate_points)
+        min_mde = min(p["f1_mde"] for p in candidate_points)
+
+        print(
+            f"\nstatistical sensitivity:"
+            f" MDE range = {min_mde:.2f}–{max_mde:.2f} F1 points"
+        )
+
+        if min_mde > max_f1_drop:
+            print(
+                f"WARNING: n={len(dataset)} is underpowered to reliably "
+                f"detect a {max_f1_drop:.1f}-point F1 regression."
+            )
+
+    print(f"trim_mode   : {trim_mode}")
 
     print()
     print_table(points)
@@ -109,10 +143,11 @@ def main():
               f"cut ~{rec['tokens_saved_pct']:.0f}% of tokens "
               f"for {rec['f1_delta']:+.1f} F1.")
     else:
-        print(" NO POINT MET THE QUALITY BUDGET")
-        print(line)
-        print(f"  Even the gentlest trim dropped F1 > {max_f1_drop:.1f} pts.")
-        print("  Loosen MAX_F1_DROP, raise keep_ratio, or try RELEVANCE=embedding.")
+        print("========================================================")
+        print("  No candidate met the configured quality budget.")
+        print("  All tested trim points had confidence intervals")
+        print("  extending below the allowed F1 degradation.")
+        print("========================================================")
 
     if client.name == "mock":
         print(

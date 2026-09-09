@@ -21,7 +21,7 @@ import random
 import re
 from typing import Dict, List, Optional
 
-from harness.client import LLMClient, GenerationResult
+from harness.client import GenerationResult, LLMClient
 
 
 class CachingClient(LLMClient):

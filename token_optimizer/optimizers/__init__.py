@@ -1,4 +1,4 @@
-from .base import Optimizer, OptimizationResult
+from .base import OptimizationResult, Optimizer
 
 __all__ = [
     "Optimizer",
