@@ -1,7 +1,8 @@
 """Token-budget-aware context selection.
 
 Selects the highest-value combination of sentences that fits within a
-target token budget, then restores their original reading order.
+target token budget, fills any budget left over with the next-best
+sentences, then restores their original reading order.
 """
 
 from typing import List, Tuple
@@ -17,7 +18,12 @@ def select_by_token_budget(
     """Select the highest-value sentence combination within token_budget.
 
     Uses 0/1 knapsack dynamic programming to maximize total relevance score
-    while respecting the token budget.
+    while respecting the token budget. The knapsack only picks a sentence
+    when it raises the score, so zero-score sentences (most of them under
+    lexical relevance) would never be kept however much budget is left.
+    A second pass therefore fills the remaining budget with the unselected
+    sentences in score order (ties: original order). The budget is hard:
+    the result never exceeds token_budget.
 
     Returns:
         selected_sentences: chosen sentences in original order
@@ -49,7 +55,20 @@ def select_by_token_budget(
                 dp[budget] = candidate_score
                 choices[budget] = choices[budget - cost] + [i]
 
-    selected = choices[token_budget]
+    selected = list(choices[token_budget])
+    used = sum(token_costs[i] for i in selected)
+
+    # Fill what is left of the budget, best remaining score first.
+    chosen = set(selected)
+    remaining = sorted(
+        (i for i in range(len(sentences)) if i not in chosen),
+        key=lambda i: (-scores[i], i),
+    )
+    for i in remaining:
+        if used + token_costs[i] <= token_budget:
+            selected.append(i)
+            used += token_costs[i]
+
     selected.sort()
 
     used_tokens = sum(token_costs[i] for i in selected)

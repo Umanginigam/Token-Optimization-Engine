@@ -25,7 +25,9 @@ Env vars:
                     Groq free tier — keeps you under 20 req/min safely)
     MAX_RETRIES     retry attempts on 429/5xx before giving up (default 6)
     RATIOS          comma-separated keep_ratios (default 0.9..0.2)
-    MAX_F1_DROP     F1 pts you'll accept losing for the recommendation (default 2.0)
+    MAX_F1_DROP     F1 pts you'll accept losing (default 2.0). A point is only
+                    recommended if its interval stays above -MAX_F1_DROP AND
+                    its MDE is no larger — small runs get NO RECOMMENDATION.
     OUTDIR          where to write results + checkpoint (default results/)
     N               number of dataset examples to use (25 is enough for a real curve)
 """
@@ -38,7 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from harness.client import build_client_from_env
 from harness.dataset import load_from_env
 from harness.report import ascii_curve, print_table, save_plot, write_csv, write_json
-from harness.sweep import recommend, run_sweep
+from harness.sweep import recommend, rejection_reason, run_sweep
 from optimizers.context.trim import build_relevance_from_env
 
 DEFAULT_RATIOS = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]
@@ -86,26 +88,34 @@ def main():
     rec = recommend(points, max_f1_drop=max_f1_drop)
 
     # Report whether the experiment is sensitive enough to detect the
-    # configured quality budget.
-    candidate_points = [
-        p for p in points
-        if p.get("f1_mde") is not None
-    ]
+    # configured quality budget. Judge the point we would actually ship (or,
+    # with no recommendation, the least sensitive point) — never the smallest
+    # MDE, which a single lucky point could drive to zero.
+    candidates = [p for p in points if p["keep_ratio"] < 1.0]
+    if candidates:
+        if rec is not None:
+            check, where = rec.get("f1_mde"), f"recommended keep_ratio={rec['keep_ratio']:.2f}"
+        else:
+            known = [p["f1_mde"] for p in candidates if p.get("f1_mde") is not None]
+            check = max(known) if len(known) == len(candidates) else None
+            where = "this sweep"
 
-    if candidate_points:
-        max_mde = max(p["f1_mde"] for p in candidate_points)
-        min_mde = min(p["f1_mde"] for p in candidate_points)
-
-        print(
-            f"\nstatistical sensitivity:"
-            f" MDE range = {min_mde:.2f}–{max_mde:.2f} F1 points"
-        )
-
-        if min_mde > max_f1_drop:
+        if check is None:
             print(
-                f"WARNING: n={len(dataset)} is underpowered to reliably "
-                f"detect a {max_f1_drop:.1f}-point F1 regression."
+                f"\nstatistical sensitivity ({where}): MDE unknown — "
+                f"n={len(dataset)} gives no usable estimate of the noise."
             )
+            print(
+                "WARNING: cannot tell whether a "
+                f"{max_f1_drop:.1f}-point F1 regression would be detected."
+            )
+        else:
+            print(f"\nstatistical sensitivity ({where}): MDE ≈ {check:.2f} F1 points")
+            if check > max_f1_drop:
+                print(
+                    f"WARNING: n={len(dataset)} is underpowered to reliably "
+                    f"detect a {max_f1_drop:.1f}-point F1 regression."
+                )
 
     print(f"trim_mode   : {trim_mode}")
 
@@ -143,11 +153,19 @@ def main():
               f"cut ~{rec['tokens_saved_pct']:.0f}% of tokens "
               f"for {rec['f1_delta']:+.1f} F1.")
     else:
-        print("========================================================")
-        print("  No candidate met the configured quality budget.")
-        print("  All tested trim points had confidence intervals")
-        print("  extending below the allowed F1 degradation.")
-        print("========================================================")
+        print(" NO RECOMMENDATION")
+        print(line)
+        print("  No candidate is demonstrably safe. A point must keep its F1")
+        print(f"  interval above -{max_f1_drop:.1f} AND have an MDE no larger than that.")
+        print()
+        for p in points:
+            if p["keep_ratio"] >= 1.0:
+                continue
+            reason = rejection_reason(p, max_f1_drop)
+            print(f"  keep_ratio={p['keep_ratio']:.2f}: {reason}")
+        print(line)
+        print("  To get a recommendation: use more examples (raise N), or")
+        print("  accept a larger drop (raise MAX_F1_DROP).")
 
     if client.name == "mock":
         print(

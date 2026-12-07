@@ -24,6 +24,27 @@ COLUMNS = [
     "f1_delta",
 ]
 
+# Uncertainty columns. Written for every point; the baseline (and any point
+# whose interval could not be computed) gets None / an empty CSV cell, which
+# the dashboard shows as "unknown" rather than "safe".
+STAT_COLUMNS = [
+    "f1_delta_ci_low",
+    "f1_delta_ci_high",
+    "f1_significance",
+    "f1_mde",
+]
+
+ALL_COLUMNS = COLUMNS + STAT_COLUMNS
+
+
+def _row(p: Dict) -> Dict:
+    """One point as a flat dict: numbers rounded, missing stats as None."""
+    out = {}
+    for k in ALL_COLUMNS:
+        v = p.get(k)
+        out[k] = round(v, 4) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+    return out
+
 
 def print_table(points: List[Dict]) -> None:
     print(f"\n{'keep':>6} | {'avg_tok':>8} | {'saved %':>8} | {'EM':>6} | {'F1':>6} | {'F1 d':>6}")
@@ -39,17 +60,17 @@ def print_table(points: List[Dict]) -> None:
 
 def write_csv(points: List[Dict], path: str) -> None:
     with open(path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNS)
+        w = csv.DictWriter(f, fieldnames=ALL_COLUMNS)
         w.writeheader()
         for p in points:
-            w.writerow({k: round(p[k], 4) for k in COLUMNS})
+            w.writerow({k: ("" if v is None else v) for k, v in _row(p).items()})
 
 
 def write_json(base: Dict, points: List[Dict], recommended: Optional[Dict], path: str) -> None:
     payload = {
         "baseline": {k: round(base[k], 4) for k in ("exact_match", "f1", "avg_total_tokens")},
-        "points": [{k: round(p[k], 4) for k in COLUMNS} for p in points],
-        "recommended": ({k: round(recommended[k], 4) for k in COLUMNS} if recommended else None),
+        "points": [_row(p) for p in points],
+        "recommended": (_row(recommended) if recommended else None),
     }
     with open(path, "w") as f:
         json.dump(payload, f, indent=2)

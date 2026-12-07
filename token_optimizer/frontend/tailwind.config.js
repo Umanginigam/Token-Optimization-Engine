@@ -23,6 +23,10 @@ export default {
           DEFAULT: '#E7A54E',
           soft: 'rgba(231,165,78,.13)',
         },
+        sky: {
+          DEFAULT: '#6FB7E8',
+          soft: 'rgba(111,183,232,.13)',
+        },
         red: '#E4685D',
       },
       fontFamily: {

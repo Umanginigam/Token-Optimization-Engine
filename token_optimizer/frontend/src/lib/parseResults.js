@@ -2,6 +2,19 @@
 // into the shape BenchmarkChart / BenchmarkTable expect. Ported from the
 // old web/js/parse.js.
 
+// Engine significance strings -> dashboard verdicts.
+//   '+ real' -> 'gain'    quality improved beyond the noise band
+//   '- real' -> 'cost'    quality dropped beyond the noise band
+//   'ns'     -> 'ns'      no change detected (see MDE; not proof of safety)
+//   missing  -> 'unknown' no interval was saved — never shown as safe
+export function toVerdict(significance) {
+  if (significance === 'base') return 'base';
+  if (significance === '+ real') return 'gain';
+  if (significance === '- real') return 'cost';
+  if (significance === 'ns') return 'ns';
+  return 'unknown';
+}
+
 function fromBench(rows) {
   const base = rows.find((r) => r.significance === 'base') || rows[0];
 
@@ -12,14 +25,14 @@ function fromBench(rows) {
       saved: r.tokens_saved_pct,
       f1: r.f1,
       d: r.f1_delta,
-      sig: r.significance === 'ns' ? 'ns' : 'real',
+      sig: toVerdict(r.significance),
     }));
 
   const table = rows.map((r) => ({
     cfg: r.config,
     saved: r.tokens_saved_pct,
     d: r.f1_delta || 0,
-    sig: r.significance === 'base' ? 'base' : r.significance === 'ns' ? 'ns' : 'real',
+    sig: toVerdict(r.significance),
   }));
 
   return { kind: 'bench', title: 'Phase 5 benchmark', baselineF1: base.f1, points, table };
@@ -36,7 +49,10 @@ function fromCurve(obj) {
       saved: p.tokens_saved_pct,
       f1: p.f1,
       d: p.f1_delta || 0,
-      sig: 'ns',
+      sig: toVerdict(p.f1_significance),
+      ciLow: p.f1_delta_ci_low ?? null,
+      ciHigh: p.f1_delta_ci_high ?? null,
+      mde: p.f1_mde ?? null,
       rec: !!(rec && Math.abs(p.keep_ratio - rec.keep_ratio) < 1e-6),
     }));
 
@@ -44,7 +60,10 @@ function fromCurve(obj) {
     cfg: p.keep_ratio >= 1 ? 'baseline' : 'keep ' + p.keep_ratio.toFixed(2),
     saved: p.tokens_saved_pct,
     d: p.f1_delta || 0,
-    sig: p.keep_ratio >= 1 ? 'base' : 'ns',
+    sig: p.keep_ratio >= 1 ? 'base' : toVerdict(p.f1_significance),
+    ciLow: p.f1_delta_ci_low ?? null,
+    ciHigh: p.f1_delta_ci_high ?? null,
+    mde: p.f1_mde ?? null,
   }));
 
   return { kind: 'bench', title: 'your trim/cache sweep', baselineF1: baseF1, points, table };

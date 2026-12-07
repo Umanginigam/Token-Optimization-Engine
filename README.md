@@ -136,13 +136,39 @@ i.e. the quality change is indistinguishable from noise — versus `real` when
 it isn't:
 
 ```
-cache  th=0.95     saved=46.7%   F1 Δ = +0.0   → ns     ✓ safe to ship
+cache  th=0.95     saved=46.7%   F1 Δ = +0.0   → ns     no loss detected (see MDE)
 trim   keep=0.20   saved=73.0%   F1 Δ = -17.3  → real    ✗ genuinely worse
 ```
 
+`ns` means no loss was *detected*, not that there is none. At small n the
+interval is wide, so `ns` is close to the default answer. That is why every
+sweep point also carries an **MDE** (minimum detectable effect): the smallest
+F1 drop this run could reliably have seen. It is estimated from the baseline's
+per-example F1 spread with Student t values, and reported as `unknown` when
+it can't be estimated (fewer than 2 examples, or a baseline with no spread).
+
 The web console's Dashboard chart renders this directly: mint points are
-`ns` (safe), amber points are `real` (a genuine cost) — decide from there
-whether it's worth it.
+`ns` (no loss detected), amber points are a real cost, blue points are a real
+gain, and grey points have no saved interval (`unknown`) — never read grey
+as safe.
+
+### When `run_sweep.py` recommends a setting
+
+The recommender is deliberately strict. A `keep_ratio` is only recommended
+when **both** hold:
+
+1. the low end of its F1-delta interval stays above `-MAX_F1_DROP`, and
+2. its MDE is known and no larger than `MAX_F1_DROP` — the run had enough
+   examples to see a drop that size.
+
+Otherwise the sweep prints `NO RECOMMENDATION` and the reason for each point.
+**Expect that on small runs.** Per-example F1 is mostly 0 or 1, so its spread
+is large: with a typical spread the MDE is roughly 26 F1 points at `N=25` and
+roughly 13 at `N=100`. With the default `MAX_F1_DROP=2.0`, getting a
+recommendation takes thousands of examples. The curve, intervals and MDE in
+`curve.json` are still worth reading; the tool just won't call a point safe
+when the run couldn't have caught a loss. Raise `N`, or raise `MAX_F1_DROP`
+to a drop you'd genuinely accept.
 
 ---
 
@@ -245,6 +271,9 @@ token_optimizer/
 | `N` | `100` | dataset examples |
 | `RELEVANCE` | `lexical` | `lexical` / `embedding` |
 | `KEEP_RATIO` | `0.5` | trim: context fraction kept |
+| `RATIOS` | `0.9,…,0.2` | sweep: comma-separated keep_ratios to test |
+| `TRIM_MODE` | `sentence` | sweep: `sentence` (fraction of sentences) / `token_budget` (fraction of tokens) |
+| `MAX_F1_DROP` | `2.0` | sweep: largest F1 drop you'd accept; also the MDE a point needs to be recommended |
 | `THRESHOLD` | `0.8`–`0.95` | dedup / cache similarity threshold (per-script default) |
 | `MAX_TOKENS` | `60` | token-aware RAG: packing budget |
 | `TARGET_TOKENS` | `60` | prompt distill: target size |
@@ -282,7 +311,10 @@ Stated plainly, because a benchmark you can't trust is worse than none:
 - **Sample sizes are small.** n=6–20 per optimizer above. Enough to prove the
   mechanism works and catch a real quality regression on real examples — not
   a statistically powered, publishable claim. `run_bench.py` / `run_sweep.py`
-  add confidence intervals for the next step up.
+  add confidence intervals for the next step up, and `run_sweep.py` refuses
+  to recommend a setting when the run is too small to detect a
+  `MAX_F1_DROP`-sized loss (see [When `run_sweep.py` recommends a
+  setting](#when-run_sweeppy-recommends-a-setting)).
 - **`server.py` is a dev server**, built on Python's `http.server`, which its
   own docs note isn't hardened for production — no auth, no rate limiting, no
   request-size cap. Fine locally; see [Deployment](#deployment) for what

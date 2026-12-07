@@ -103,3 +103,71 @@ def test_maximizes_relevance_within_budget():
         "another",
     ]
     assert used <= 2
+
+# --- keep_ratio must mean what it says (second review, point 4) -----------
+
+from harness.tokens import count_tokens  # noqa: E402
+from optimizers.context.trim import (  # noqa: E402
+    LexicalRelevance,
+    make_token_budget_trimmer,
+    split_sentences,
+)
+
+CONTEXT = (
+    "Paris is the capital of France. "
+    "The city has many museums and old bridges. "
+    "Its river is called the Seine. "
+    "Millions of tourists visit every single year. "
+    "The metro system opened in nineteen hundred."
+)
+QUESTION = "What is the capital of France?"
+
+
+def _kept_tokens(keep_ratio, min_sentences=1):
+    trim = make_token_budget_trimmer(
+        LexicalRelevance(), keep_ratio=keep_ratio, min_sentences=min_sentences
+    )
+    out = trim(QUESTION, CONTEXT)
+    return out, sum(count_tokens(s) for s in split_sentences(out))
+
+
+def test_zero_score_sentences_fill_leftover_budget():
+    sentences = ["relevant one.", "filler a.", "filler b."]
+    scores = [1.0, 0.0, 0.0]
+
+    selected, used = select_by_token_budget(sentences, scores, token_budget=1000)
+
+    assert selected == sentences
+    assert used == sum(count_tokens(s) for s in sentences)
+
+
+def test_keep_ratio_changes_how_much_is_kept():
+    kept = [_kept_tokens(r)[1] for r in (1.0, 0.9, 0.7, 0.5, 0.3)]
+
+    # More budget never keeps less, and the extremes really differ.
+    assert kept == sorted(kept, reverse=True)
+    assert kept[0] > kept[-1]
+    assert len(set(kept)) >= 3
+
+
+def test_full_ratio_returns_context_unchanged():
+    out, _ = _kept_tokens(1.0)
+    assert out == CONTEXT
+
+
+def test_budget_is_hard_when_floor_already_met():
+    total = sum(count_tokens(s) for s in split_sentences(CONTEXT))
+    for ratio in (0.9, 0.7, 0.5, 0.3, 0.2):
+        out, used = _kept_tokens(ratio)
+        if len(split_sentences(out)) > 1:
+            assert used <= int(total * ratio)
+
+
+def test_respects_min_sentences():
+    out, _ = _kept_tokens(0.05, min_sentences=3)
+    assert len(split_sentences(out)) == 3
+
+
+def test_keeps_most_relevant_sentence():
+    out, _ = _kept_tokens(0.3)
+    assert "Paris is the capital of France." in out

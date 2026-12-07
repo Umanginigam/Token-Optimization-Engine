@@ -70,7 +70,7 @@ export function BenchmarkChart({ data }) {
       />
 
       {data.points.map((p, i) => {
-        const col = p.sig === 'real' ? '#E7A54E' : '#43D6A3';
+        const col = VERDICT_COLOR[p.sig] || VERDICT_COLOR.unknown;
         return (
           <motion.g
             key={i}
@@ -97,3 +97,11 @@ export function BenchmarkChart({ data }) {
     </svg>
   );
 }
+
+// Point colours by verdict. Missing significance is grey, never mint.
+const VERDICT_COLOR = {
+  ns: '#43D6A3',      // mint  — no change detected
+  gain: '#6FB7E8',    // sky   — real improvement
+  cost: '#E7A54E',    // amber — real quality cost
+  unknown: '#5C726C', // faint — no interval saved
+};

@@ -15,10 +15,9 @@ distinguishable from noise at this sample size. That single check would have
 caught the 0.40 "miracle."
 """
 
+import math
 import random
-from typing import List, Tuple
-
-from scipy.stats import norm
+from typing import List, Optional, Tuple
 
 
 def bootstrap_mean_ci(values: List[float], B: int = 1000, alpha: float = 0.05,
@@ -74,42 +73,89 @@ def significance(delta_low: float, delta_high: float) -> str:
     if delta_high < 0:
         return "- real"
     return "ns"  # not significant — interval spans 0
+
+
+def _t_cdf(t: float, df: int) -> float:
+    """Student t CDF for an integer number of degrees of freedom.
+
+    Exact closed form (Abramowitz & Stegun 26.7.3/26.7.4), so no scipy needed.
+    """
+    if df < 1:
+        raise ValueError("df must be >= 1")
+    theta = math.atan(abs(t) / math.sqrt(df))
+    c2 = math.cos(theta) ** 2
+    if df % 2 == 1:
+        # A = 2/pi * (theta + sin(theta) * (cos + 2/3 cos^3 + ...))
+        series = 0.0
+        if df > 1:
+            term = math.cos(theta)
+            series = term
+            for k in range(3, df - 1, 2):
+                term *= c2 * (k - 1) / k
+                series += term
+        a = 2.0 / math.pi * (theta + math.sin(theta) * series)
+    else:
+        # A = sin(theta) * (1 + 1/2 cos^2 + 1*3/(2*4) cos^4 + ...)
+        term = 1.0
+        series = 1.0
+        for k in range(2, df - 1, 2):
+            term *= c2 * (k - 1) / k
+            series += term
+        a = math.sin(theta) * series
+    return 0.5 + 0.5 * a if t >= 0 else 0.5 - 0.5 * a
+
+
+def t_ppf(q: float, df: int) -> float:
+    """Inverse Student t CDF (quantile) by bisection on the exact CDF."""
+    if not 0 < q < 1:
+        raise ValueError("q must be between 0 and 1")
+    lo, hi = -1e3, 1e3
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if _t_cdf(mid, df) < q:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
 def minimum_detectable_effect(
-    paired_differences: List[float],
+    baseline_values: List[float],
     alpha: float = 0.05,
     power: float = 0.80,
-) -> float:
-    """Estimate the minimum detectable absolute effect.
+) -> Optional[float]:
+    """Estimate the minimum detectable absolute effect, or None if unknown.
 
-    The input contains per-request paired differences:
-        candidate_metric - baseline_metric
+    The spread comes from the BASELINE per-example metric, not from the
+    candidate-minus-baseline differences. When a candidate happens to match
+    the baseline on every example the differences have zero spread, which
+    would otherwise report an MDE of 0 ("could have seen any loss at all") —
+    exactly backwards at small n.
 
-    Returns the approximate minimum effect size detectable with the
-    requested significance level and statistical power.
+    Uses Student t quantiles with n-1 degrees of freedom, so it is honest at
+    the small sample sizes this project runs (z values are too hopeful there).
+
+    Returns None when the MDE cannot be known: fewer than two examples, or a
+    baseline with no spread at all.
     """
-    if len(paired_differences) < 2:
-        return 0.0
-
     if not 0 < alpha < 1:
         raise ValueError("alpha must be between 0 and 1")
 
     if not 0 < power < 1:
         raise ValueError("power must be between 0 and 1")
 
-    n = len(paired_differences)
+    n = len(baseline_values)
+    if n < 2:
+        return None
 
-    mean = sum(paired_differences) / n
-
-    variance = sum(
-        (x - mean) ** 2
-        for x in paired_differences
-    ) / (n - 1)
-
+    mean = sum(baseline_values) / n
+    variance = sum((x - mean) ** 2 for x in baseline_values) / (n - 1)
     std = variance ** 0.5
     if std < 1e-12:
-        return 0.0
+        return None
 
-    z_alpha = norm.ppf(1 - alpha / 2)
-    z_power = norm.ppf(power)
+    df = n - 1
+    t_alpha = t_ppf(1 - alpha / 2, df)
+    t_power = t_ppf(power, df)
 
-    return (z_alpha + z_power) * std / (n ** 0.5)
+    return (t_alpha + t_power) * std / (n ** 0.5)

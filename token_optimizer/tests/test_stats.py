@@ -138,8 +138,10 @@ def test_does_not_call_small_change_significant():
         0.83, 0.80, 0.81, 0.79, 0.82,
     ]
 
+    # Sums differ by 0.01 (8.05 vs 8.06), so the mean change is small but
+    # not exactly zero.
     candidate = [
-        0.81, 0.81, 0.79, 0.80, 0.80,
+        0.82, 0.81, 0.79, 0.80, 0.80,
         0.82, 0.81, 0.80, 0.80, 0.81,
     ]
 
@@ -155,31 +157,46 @@ def test_does_not_call_small_change_significant():
     assert significance(low, high) == "ns"
 class TestMinimumDetectableEffect:
 
-    def test_returns_zero_for_too_few_samples(self):
-        assert minimum_detectable_effect([0.1]) == 0.0
+    def test_unknown_for_too_few_samples(self):
+        assert minimum_detectable_effect([0.1]) is None
+        assert minimum_detectable_effect([]) is None
 
     def test_mde_is_positive_for_noisy_data(self):
-        differences = [
+        baseline = [
             0.10, -0.05, 0.08, -0.02, 0.12,
             0.03, -0.07, 0.05, -0.01, 0.09,
         ]
 
-        mde = minimum_detectable_effect(differences)
+        mde = minimum_detectable_effect(baseline)
 
+        assert mde is not None
         assert mde > 0
 
     def test_more_samples_reduce_mde(self):
-        differences = [
+        baseline = [
             0.10, -0.05, 0.08, -0.02, 0.12,
             0.03, -0.07, 0.05, -0.01, 0.09,
         ]
 
-        small_sample_mde = minimum_detectable_effect(differences)
-        large_sample_mde = minimum_detectable_effect(differences * 10)
+        small_sample_mde = minimum_detectable_effect(baseline)
+        large_sample_mde = minimum_detectable_effect(baseline * 10)
 
         assert large_sample_mde < small_sample_mde
 
-    def test_constant_differences_have_zero_mde(self):
-        differences = [0.1] * 20
+    def test_constant_baseline_is_unknown(self):
+        assert minimum_detectable_effect([0.1] * 20) is None
 
-        assert minimum_detectable_effect(differences) == 0.0
+    def test_uses_t_not_z_at_small_n(self):
+        # n=6, sd=1: (t_.975,5 + t_.80,5) / sqrt(6) = (2.5706 + 0.9195) / 2.4495
+        baseline = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+        sd = (6 * 0.25 / 5) ** 0.5
+        expected = (2.5706 + 0.9195) * sd / 6 ** 0.5
+
+        assert abs(minimum_detectable_effect(baseline) - expected) < 1e-3
+
+    def test_matching_candidate_does_not_imply_zero_mde(self):
+        # The old version took the spread of the differences, so a candidate
+        # identical to the baseline gave MDE 0. The baseline still has spread.
+        baseline = [0.2, 0.9, 0.5, 0.0, 1.0, 0.7]
+
+        assert minimum_detectable_effect(baseline) > 0.3

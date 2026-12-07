@@ -226,8 +226,14 @@ def make_token_budget_trimmer(
 ) -> Callable[[str, str], str]:
     """Return a token-budget-aware context_transform.
 
-    keep_ratio represents the fraction of the original context token budget
-    that the optimizer attempts to retain.
+    keep_ratio is the fraction of the context's tokens to keep. The budget
+    is floor(total sentence tokens * keep_ratio), and it is HARD: the
+    selection never exceeds it, with one documented exception —
+
+    min_sentences is a floor, the same guarantee the sentence trimmer gives.
+    If the budget cannot hold min_sentences sentences, the highest-scoring
+    unselected sentences are added until the floor is met, and only then
+    can the result go over budget. The context is never returned empty.
     """
     if not (0.0 < keep_ratio <= 1.0):
         raise ValueError("keep_ratio must be in (0, 1]")
@@ -235,13 +241,15 @@ def make_token_budget_trimmer(
     def trim(question: str, context: str) -> str:
         sentences = split_sentences(context)
 
-        if len(sentences) <= min_sentences:
+        if len(sentences) <= min_sentences or keep_ratio >= 1.0:
             return context
 
         scores = relevance.score(question, sentences)
 
-        original_tokens = count_tokens(context)
-        token_budget = max(1, math.floor(original_tokens * keep_ratio))
+        # Measure the budget in the same units the knapsack spends: per-sentence
+        # token counts (these can differ slightly from counting the joined text).
+        total_tokens = sum(count_tokens(s) for s in sentences)
+        token_budget = max(1, math.floor(total_tokens * keep_ratio))
 
         selected, _ = select_by_token_budget(
             sentences,
@@ -249,12 +257,20 @@ def make_token_budget_trimmer(
             token_budget,
         )
 
-        # Safety: never return an empty context.
-        if not selected:
-            best = max(range(len(sentences)), key=lambda i: scores[i])
-            selected = [sentences[best]]
+        floor = max(1, min_sentences)
+        if len(selected) < floor:
+            # Map back to indices (sentences may repeat, so match in order).
+            picked, j = [], 0
+            for i, s in enumerate(sentences):
+                if j < len(selected) and s == selected[j]:
+                    picked.append(i)
+                    j += 1
+            extra = sorted(
+                (i for i in range(len(sentences)) if i not in set(picked)),
+                key=lambda i: (-scores[i], i),
+            )[: floor - len(picked)]
+            selected = [sentences[i] for i in sorted(picked + extra)]
 
         return " ".join(selected)
 
     return trim
-    

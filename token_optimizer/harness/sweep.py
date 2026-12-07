@@ -17,7 +17,10 @@ from .stats import (
     significance,
 )
 
-CHECKPOINT_VERSION = 2
+# v3: f1_mde is computed from the baseline spread with t values and may be
+# None. v2 checkpoints hold the old difference-based MDE (which could be 0.0),
+# so they must not be resumed into a v3 run.
+CHECKPOINT_VERSION = 3
 BOOTSTRAP_B = 2000
 BOOTSTRAP_SEED = 42
 
@@ -51,6 +54,10 @@ def _point(
         point["f1_significance"] = significance(ci_low, ci_high)
 
     return point
+
+
+def _fmt_mde(mde) -> str:
+    return "unknown" if mde is None else f"{mde:.2f}"
 
 
 def _ckpt_path(outdir: str) -> str:
@@ -192,12 +199,8 @@ def _ci_for_rows(
         seed=BOOTSTRAP_SEED,
     )
 
-    paired_differences = [
-        candidate - baseline
-        for baseline, candidate in zip(base_f1, candidate_f1)
-    ]
-
-    mde = minimum_detectable_effect(paired_differences)
+    # MDE from the baseline's per-example spread (None when it can't be known).
+    mde = minimum_detectable_effect(base_f1)
 
     return ci, mde
 
@@ -377,7 +380,7 @@ def run_sweep(
             base,
             f1_ci=f1_ci,
         )
-        pt["f1_mde"] = f1_mde * 100.0
+        pt["f1_mde"] = None if f1_mde is None else f1_mde * 100.0
 
         pt["rows"] = [
             {"f1": row["f1"], "em": row["em"]}
@@ -405,7 +408,7 @@ def run_sweep(
             f"F1d={pt['f1_delta']:+.2f}  "
             f"CI=[{pt['f1_delta_ci_low']:.2f}, "
             f"{pt['f1_delta_ci_high']:.2f}]  "
-            f"MDE={pt.get('f1_mde', float('nan')):.2f} "
+            f"MDE={_fmt_mde(pt.get('f1_mde'))} "
             f"{pt['f1_significance']}"
         )
 
@@ -416,37 +419,59 @@ def run_sweep(
     return base, points
 
 
+def rejection_reason(p: Dict, max_f1_drop: float = 2.0) -> Optional[str]:
+    """Why a candidate point cannot be recommended, or None if it is eligible.
+
+    A point is only safe to ship when BOTH hold:
+      - its F1-delta interval stays within the allowed drop, and
+      - the experiment could actually have seen a drop that size (MDE known
+        and no larger than the allowed drop).
+
+    Without the second check, a candidate that matches the baseline on every
+    example gets the interval [0, 0] and looks "certainly safe" at n=6, when
+    the run simply had no power to see a loss.
+    """
+    budget = abs(max_f1_drop)
+
+    ci_low = p.get("f1_delta_ci_low")
+    ci_high = p.get("f1_delta_ci_high")
+    if ci_low is None or ci_high is None:
+        return "no confidence interval"
+
+    if ci_low < -budget:
+        return f"interval low end {ci_low:+.2f} is below the allowed -{budget:.1f}"
+
+    mde = p.get("f1_mde")
+    if mde is None:
+        return "MDE unknown: the run cannot tell how large a loss it could detect"
+
+    if mde > budget:
+        return (
+            f"underpowered: MDE {mde:.2f} is larger than the allowed "
+            f"{budget:.1f}-point drop"
+        )
+
+    return None
+
+
 def recommend(
     points: List[Dict],
     max_f1_drop: float = 2.0,
 ) -> Optional[Dict]:
     """
-    Recommend the highest-saving operating point whose confidence
-    interval stays within the allowed F1 degradation budget.
+    Recommend the highest-saving operating point that is demonstrably safe:
+    its confidence interval stays within the allowed F1 drop AND the
+    experiment had enough power (MDE) to detect a drop of that size.
 
-    If a point has no CI, it is not considered safe.
+    Points with no CI or no known MDE are never considered safe.
+    See rejection_reason() for the exact rules.
     """
 
-    eligible = []
-
-    for p in points:
-
-        if p["keep_ratio"] >= 1.0:
-            continue
-
-        ci_low = p.get("f1_delta_ci_low")
-        ci_high = p.get("f1_delta_ci_high")
-
-        # Missing uncertainty means we cannot establish safety.
-        if ci_low is None or ci_high is None:
-            continue
-
-        # The worst plausible F1 degradation must remain
-        # within the configured quality budget.
-        if ci_low < -abs(max_f1_drop):
-            continue
-
-        eligible.append(p)
+    eligible = [
+        p
+        for p in points
+        if p["keep_ratio"] < 1.0 and rejection_reason(p, max_f1_drop) is None
+    ]
 
     if not eligible:
         return None
